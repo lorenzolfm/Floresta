@@ -837,8 +837,9 @@ impl Consensus {
         Ok(())
     }
 
-    /// Validates the coinbase transaction's input. The checks on the outputs require context about
-    /// the block and are performed by [`Consensus::verify_block_transactions`].
+    /// Validates the coinbase transaction's input, and that it has outputs. The other checks on the
+    /// outputs require context about the block and are performed by
+    /// [`Consensus::verify_block_transactions`].
     pub fn verify_coinbase(tx: &Transaction) -> Result<(), TransactionError> {
         let txid = || tx.compute_txid();
         let input = match tx.input.as_slice() {
@@ -856,6 +857,10 @@ impl Consensus {
         let size = input.script_sig.len();
         if !(2..=100).contains(&size) {
             return Err(tx_err!(txid, InvalidCoinbase, "Invalid ScriptSig size"));
+        }
+
+        if tx.output.is_empty() {
+            return Err(tx_err!(txid, EmptyOutputs));
         }
 
         Ok(())
@@ -1949,6 +1954,13 @@ mod tests {
                 .error
                 .to_string(),
             "Invalid coinbase: \"Invalid ScriptSig size\""
+        );
+
+        let mut no_outputs = valid_one;
+        no_outputs.output.clear();
+        assert_eq!(
+            Consensus::verify_coinbase(&no_outputs).unwrap_err().error,
+            BlockValidationErrors::EmptyOutputs
         );
     }
 
